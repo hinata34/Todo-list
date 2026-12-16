@@ -1,0 +1,45 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: todo
+      POSTGRES_PASSWORD: todo
+      POSTGRES_DB: todo
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/init-test-db.sql:/docker-entrypoint-initdb.d/init-test-db.sql
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "todo"]
+      interval: 3s
+      retries: 10
+
+  app:
+    build: .
+    environment:
+      POSTGRES_HOST: db
+      SECRET_KEY: change-me-please-this-is-not-a-real-secret-key
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 3s
+      retries: 10
+
+  tests:
+    build: .
+    profiles: ["test"]
+    environment:
+      POSTGRES_HOST: db
+      E2E_BASE_URL: http://app:8000
+    command: ["pytest", "tests", "examples", "-v", "--cov=app"]
+    depends_on:
+      app:
+        condition: service_healthy
+
+volumes:
+  pgdata:
